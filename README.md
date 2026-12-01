@@ -43,6 +43,10 @@ docker compose exec -T backend python -m scripts.seed_demo
 
 ## 模型
 
-以当前计划用途与上一听证类别为条件，学习响铃、静默、晚响的转移概率。训练只纳入同校同日型的早期记录，受公告保护的静默从观测标签剔除。采用加一平滑及按用途回退，输出分段概率、训练摘要和保护告知。修订时复核新鲜现场签条、上一槽状态与实际纸件号。
+以当前计划用途与上一听证类别为条件，学习响铃、静默、晚响的转移概率。训练只纳入同校同日型的早期记录，受公告保护的静默从观测标签剔除。采用加平滑及按用途回退，输出分段概率、训练摘要和保护告知。修订时复核新鲜现场签条、上一槽状态与实际纸件号。
+
+概率平滑设置按版本登记。`GET /probability-versions` 列出各版本与当前现用版，`POST /probability-versions` 由管理员登记候选（`params.smoothing`、`params.fallback_min`），登记时把当时已归档的同校区听证冻结为候选的回测样本。`POST /probability-versions/{code}/backtest` 在冻结样本上逐日回测：每天只用同日型、日期更早的已归档听证训练，标准日与短课日分别算准点响铃概率的平均平方误差，候选成绩与同一批样本上现用版的成绩并列记录。两边都算得出且都不高于现用版，报告 `accepted` 才为 true。`POST /probability-versions/{code}/acceptance` 换版，只认最近一次以当前现用版为对照的通过回测；并发提交时以现用版行锁排序，落败的一笔因对照版本已变而拒绝。
+
+每次 `POST /bell-days/{code}/monitor-runs` 排队时固定当时的现用版本与参数，回测期间的改版不影响已在队列中的监查。`GET /jobs/{id}` 返回 `probability_version`，结果内也注明实际使用的版本；归档照常进行，回测重试不改换冻结样本。
 
 `backend/domain/` 含日表、历史、监查、静默保护和修订。模式枚举 `Heard`、`SilenceReason` 在 `domain/contracts.py` 和迁移 020。MIT License，见 [LICENSE](LICENSE)。

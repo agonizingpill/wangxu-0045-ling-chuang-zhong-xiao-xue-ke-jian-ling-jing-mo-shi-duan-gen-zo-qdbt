@@ -6,6 +6,8 @@ import json
 from core.errors import DomainError
 from domain.contracts import Heard
 
+MIN_DAYS = 6
+
 
 def fit(series):
     state_counts = defaultdict(Counter)
@@ -18,18 +20,24 @@ def fit(series):
                 purpose_counts[window["purpose"]][heard] += 1
                 state_counts[(window["purpose"], previous)][heard] += 1
             previous = heard or "unobserved"
-    if len(series) < 6:
+    if len(series) < MIN_DAYS:
         raise DomainError(409, "Bell transition history needs six earlier days of this campus day type")
-    return state_counts, purpose_counts, sha256(json.dumps(series, sort_keys=True).encode()).hexdigest()
+    return state_counts, purpose_counts, sha256(
+        json.dumps(series, sort_keys=True, default=str).encode()
+    ).hexdigest()
 
 
-def estimate(model, purpose, previous):
+def estimate(model, setting, purpose, previous):
     local, pooled, _ = model
     counts = local[purpose, previous]
     source = "conditional"
-    if sum(counts.values()) < 5:
+    if sum(counts.values()) < setting["fallback_min"]:
         counts = pooled[purpose]
         source = "purpose_fallback"
     total = sum(counts.values())
-    probs = {state.value: round((1 + counts[state.value]) / (total + len(Heard)), 6) for state in Heard}
+    smoothing = setting["smoothing"]
+    probs = {
+        state.value: round((smoothing + counts[state.value]) / (total + smoothing * len(Heard)), 6)
+        for state in Heard
+    }
     return probs, total, source

@@ -58,3 +58,13 @@ class RequestInput(Input):
 
 class ApprovalInput(Input):
     change_ref: Code
+
+
+class SmoothingParams(Input):
+    smoothing: float = Field(gt=0, le=1000)
+    fallback_min: int = Field(ge=0, le=10000)
+
+
+class VersionInput(Input):
+    code: Code
+    params: SmoothingParams

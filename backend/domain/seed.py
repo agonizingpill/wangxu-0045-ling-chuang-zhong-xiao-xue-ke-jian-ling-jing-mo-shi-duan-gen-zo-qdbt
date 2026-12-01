@@ -1,6 +1,8 @@
 """Install Qingwu's school schedules and synthetic prior-day listening witnesses."""
 from datetime import date, timedelta
 
+from psycopg.types.json import Jsonb
+
 
 def seed(conn):
     conn.execute(
@@ -39,3 +41,24 @@ def seed(conn):
                     [(day, slot, ("late" if idx == 1 and index in (2, 7) else "ring"), f"{day}-{slot}")
                      for idx, (slot, _, _) in enumerate(slots)],
                 )
+
+
+def seed_model(conn):
+    """Attach the demo baseline's archived intake sample once the demo users exist."""
+    if not conn.execute("SELECT 1 FROM users WHERE username='admin'").fetchone():
+        return
+    baseline = conn.execute(
+        "SELECT sample FROM probability_versions WHERE code='BASE-1'"
+    ).fetchone()
+    if baseline is None or baseline["sample"]:
+        return
+    sample = [row["code"] for row in conn.execute(
+        """
+        SELECT d.code FROM bell_days d JOIN bell_timetables t ON t.code=d.timetable
+        WHERE d.historical AND t.campus='QW-EAST' ORDER BY d.held_on,d.code
+        """
+    ).fetchall()]
+    conn.execute(
+        "UPDATE probability_versions SET sample=%s,campus='QW-EAST',registered_by='admin',"
+        "accepted_by='admin' WHERE code='BASE-1'", (Jsonb(sample),),
+    )

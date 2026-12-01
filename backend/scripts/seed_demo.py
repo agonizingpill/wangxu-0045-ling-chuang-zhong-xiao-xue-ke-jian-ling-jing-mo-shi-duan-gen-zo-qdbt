@@ -7,7 +7,7 @@ from psycopg import sql
 from core.bootstrap import migrate
 from core.db import transaction
 from core.passwords import encode_password
-from domain.seed import seed
+from domain.seed import seed, seed_model
 
 
 def demo():
@@ -22,6 +22,7 @@ def demo():
                     (role, encode_password(password), role),
                 )
         seed(conn)
+        seed_model(conn)
         tables = conn.execute(
             "SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY tablename"
         ).fetchall()

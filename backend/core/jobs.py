@@ -20,7 +20,8 @@ def enqueue(conn, kind: str, payload: dict) -> dict:
 def detail(job_id: int, _user=Depends(allow())):
     with transaction() as conn:
         row = conn.execute(
-            f"SELECT {JOB_FIELDS} FROM jobs WHERE id=%s", (job_id,)
+            f"SELECT {JOB_FIELDS}, payload#>>'{{probability_version}}' AS probability_version "
+            "FROM jobs WHERE id=%s", (job_id,)
         ).fetchone()
     if row is None:
         raise DomainError(404, "Job not found")

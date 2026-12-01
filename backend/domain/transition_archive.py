@@ -4,6 +4,8 @@ from domain.school_calendar import editable
 from domain.silence_calendar import covering, windows
 from domain.timetable_slots import timeline
 
+CAPACITY = 90
+
 
 def archive(conn, code):
     record = editable(conn, code)
@@ -23,14 +25,46 @@ def archive(conn, code):
     ).fetchone()
 
 
-def sequences(conn, day):
-    earlier = conn.execute(
+def intake(conn, campus):
+    """Freeze the archived same-campus records a candidate will be scored on."""
+    return [row["code"] for row in conn.execute(
         """
-        SELECT d.code,d.timetable FROM bell_days d JOIN bell_timetables t ON t.code=d.timetable
-        WHERE d.historical AND d.held_on<%s AND t.campus=%s AND t.day_kind=%s
-        ORDER BY d.held_on DESC,d.code LIMIT 90
-        """, (day["held_on"], day["campus"], day["day_kind"]),
+        SELECT d.code FROM bell_days d JOIN bell_timetables t ON t.code=d.timetable
+        WHERE d.historical AND t.campus=%s ORDER BY d.held_on,d.code
+        """, (campus,),
+    ).fetchall()]
+
+
+def per_kind(conn, campus, day_kind, sample):
+    """Archived sample days of one campus day type, newest first."""
+    return conn.execute(
+        """
+        SELECT d.*,t.campus,t.day_kind FROM bell_days d JOIN bell_timetables t ON t.code=d.timetable
+        WHERE d.historical AND d.code=ANY(%s) AND t.campus=%s AND t.day_kind=%s
+        ORDER BY d.held_on DESC,d.code DESC
+        """, (sample, campus, day_kind),
     ).fetchall()
+
+
+def sequences(conn, day, sample=None):
+    """Earlier same-day-kind hearings, optionally restricted to a pinned sample."""
+    if sample is None:
+        earlier = conn.execute(
+            """
+            SELECT d.code FROM bell_days d JOIN bell_timetables t ON t.code=d.timetable
+            WHERE d.historical AND d.held_on<%s AND t.campus=%s AND t.day_kind=%s
+            ORDER BY d.held_on DESC,d.code DESC LIMIT %s
+            """, (day["held_on"], day["campus"], day["day_kind"], CAPACITY),
+        ).fetchall()
+    else:
+        earlier = conn.execute(
+            """
+            SELECT d.code FROM bell_days d JOIN bell_timetables t ON t.code=d.timetable
+            WHERE d.historical AND d.code=ANY(%s) AND d.held_on<%s
+            AND t.campus=%s AND t.day_kind=%s
+            ORDER BY d.held_on DESC,d.code DESC LIMIT %s
+            """, (sample, day["held_on"], day["campus"], day["day_kind"], CAPACITY),
+        ).fetchall()
     history = []
     for reference in earlier:
         protected = windows(conn, reference["code"])
